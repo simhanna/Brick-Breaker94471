@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BRICK RUSH</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#f8fafc;font-family:system-ui,sans-serif;padding:20px}main{max-width:620px;margin:auto}h1{text-align:center;color:#fbbf24;letter-spacing:4px;font-size:24px}.stats{display:flex;justify-content:space-between;margin:16px 0}.stats span{display:block;font-size:24px;font-weight:bold}#lives{color:#f87171}.stage{position:relative;border:1px solid #334155;border-radius:12px;overflow:hidden}canvas{width:100%;display:block;touch-action:pan-y}.overlay{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#0b1220c9;padding:16px}.overlay h2{color:#fbbf24;font-size:30px;letter-spacing:2px;margin:0}button{font:inherit;font-weight:bold;padding:12px;border:1px solid #475569;border-radius:8px;background:#1e293b;color:white;cursor:pointer;touch-action:manipulation}#start{background:#fbbf24;color:#111827;border:0}.controls{display:flex;gap:8px;margin-top:10px}.controls button{flex:1}#left,#right{font-size:22px;touch-action:none}footer{text-align:center;color:#94a3b8;font-size:13px;margin:16px}
+</style></head><body><main><h1>BRICK RUSH</h1><div class="stats"><div>점수<span id="score">0</span></div><div>남은 목숨<span id="lives">♥ ♥ ♥</span></div><div>남은 벽돌<span id="remaining">40</span></div></div><div class="stage"><canvas id="board" width="600" height="420" aria-label="벽돌 깨기 게임 화면"></canvas><div class="overlay" id="overlay"><h2 id="message">BRICK RUSH</h2><p id="submessage">모든 벽돌을 부숴 보세요!</p><button id="start">게임 시작 ▶</button></div></div><div class="controls"><button id="left" aria-label="왼쪽 이동">◀</button><button id="right" aria-label="오른쪽 이동">▶</button></div><div class="controls"><button id="pause">⏸ 일시정지</button><button id="reset">↻ 다시 시작</button></div><footer>조작법: ← → 방향키, 마우스 또는 화면 버튼</footer></main>
+<script>
+const $=id=>document.getElementById(id);
+const c=$('board'),g=c.getContext('2d'),W=600,H=420;
+let bricks=[],score=0,lives=3,p=250,x=300,y=359,vx=3.2,vy=-4.2,mode='ready',left=false,right=false,last=0,serve=0;
+const colors=['#f87171','#fb923c','#facc15','#4ade80','#60a5fa'];
+function update(){
+$('score').textContent=score;
+$('remaining').textContent=bricks.filter(b=>b.alive).length;
+$('lives').textContent=Array(lives).fill('♥').join(' ')||'—';
+}
+function ball(){p=250;x=300;y=359;vx=(Math.random()>.5?1:-1)*3.2;vy=-4.2;serve=0.65;}
+function reset(){
+bricks=Array.from({length:40},(_,i)=>({x:18+i%8*71,y:28+Math.floor(i/8)*31,alive:true,color:colors[Math.floor(i/8)]}));
+score=0;lives=3;left=right=false;ball();update();draw();
+}
+function draw(){
+g.fillStyle='#111827';g.fillRect(0,0,W,H);
+bricks.forEach(b=>{if(b.alive){g.fillStyle=b.color;g.fillRect(b.x,b.y,66,25);g.fillStyle='#ffffff30';g.fillRect(b.x+3,b.y+3,60,4)}});
+g.fillStyle='#e2e8f0';g.fillRect(p,379,100,13);
+g.fillStyle='#fff';g.beginPath();g.arc(x,y,7,0,Math.PI*2);g.fill();
+}
+function overlay(title,sub,button){
+$('overlay').style.display='grid';$('message').textContent=title;$('submessage').textContent=sub;$('start').textContent=button;
+}
+function finish(win){
+mode='over';overlay(win?'게임 클리어!':'GAME OVER','최종 점수: '+score+'점','다시 도전 ↻');
+}
+function simulate(dt){
+if(left)p-=8*dt;if(right)p+=8*dt;p=Math.max(0,Math.min(500,p));
+if(serve>0){serve-=dt/60;x=p+50;y=359;return;}
+let ox=x,oy=y;x+=vx*dt;y+=vy*dt;
+if(x<7){x=7;vx=Math.abs(vx)}if(x>593){x=593;vx=-Math.abs(vx)}
+if(y<7){y=7;vy=Math.abs(vy)}
+if(vy>0&&oy+7<=379&&y+7>=379&&x+7>=p&&x-7<=p+100){
+y=372;let angle=Math.max(-1,Math.min(1,(x-p-50)/50))*1.05;
+let speed=Math.min(8,Math.hypot(vx,vy)+0.08);
+vx=speed*Math.sin(angle);vy=-speed*Math.cos(angle);
+}
+for(const b of bricks){
+if(b.alive&&x+7>b.x&&x-7<b.x+66&&y+7>b.y&&y-7<b.y+25){
+b.alive=false;score+=10;
+if(oy+7<=b.y||oy-7>=b.y+25){vy=-vy;y=oy}else{vx=-vx;x=ox}
+update();if(bricks.every(b=>!b.alive)){finish(true);return}break;
+}}
+if(y>H+10){lives--;update();if(lives===0)finish(false);else ball();}
+}
+function frame(t){
+const dt=last?Math.min(2,(t-last)/16.67):1;last=t;
+if(mode==='play'){const n=Math.ceil(dt);for(let i=0;i<n&&mode==='play';i++)simulate(dt/n);draw();}
+requestAnimationFrame(frame);
+}
+function play(){if(mode!=='paused')reset();mode='play';$('overlay').style.display='none';$('pause').textContent='⏸ 일시정지';}
+function pause(){if(mode==='play'){mode='paused';left=right=false;overlay('PAUSE','잠시 쉬어 가세요','계속하기 ▶');$('pause').textContent='▶ 계속하기'}else if(mode==='paused')play();}
+$('start').addEventListener('click',play);$('pause').addEventListener('click',pause);
+$('reset').addEventListener('click',()=>{mode='ready';play()});
+window.addEventListener('keydown',e=>{if(!['play','paused'].includes(mode))return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();if(e.key==='ArrowLeft')left=true;else right=true;}if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)pause()}});
+window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft')left=false;if(e.key==='ArrowRight')right=false});
+window.addEventListener('blur',()=>{left=right=false;if(mode==='play')pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play')pause()});
+c.addEventListener('pointermove',e=>{if(mode==='play'){const r=c.getBoundingClientRect();p=Math.max(0,Math.min(500,(e.clientX-r.left)*600/r.width-50));}});
+[['left',v=>left=v],['right',v=>right=v]].forEach(([id,set])=>{let b=$(id);b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);set(true)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>set(false)));});
+reset();requestAnimationFrame(frame);
+</script></body></html>
